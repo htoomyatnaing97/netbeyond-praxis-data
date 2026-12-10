@@ -1,0 +1,37 @@
+name: Refresh Germany practices
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 2'
+permissions:
+  contents: write
+concurrency: germany-praxis-directory
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y python3-gdal osmium-tool
+      - name: Build Germany directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          url=https://download.geofabrik.de/europe/germany-latest.osm.pbf
+          curl -fsSL --retry 3 "$url" -o germany-latest.osm.pbf
+          curl -fsSL --retry 3 "$url.md5" -o germany.md5
+          md5sum -c germany.md5
+          stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp germany-latest.osm.pbf)
+          osmium tags-filter germany-latest.osm.pbf nwr/amenity=doctors nwr/healthcare=doctor -o filtered.osm.pbf
+          /usr/bin/python3 "$GITHUB_WORKSPACE/build_germany.py" filtered.osm.pbf "$stamp" "$GITHUB_WORKSPACE"
+      - name: Publish Germany snapshot
+        run: |
+          git config user.name "NetBeyond data updater"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add germany.json germany-manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh Germany practice directory"
+            git pull --rebase
+            git push
+          fi
