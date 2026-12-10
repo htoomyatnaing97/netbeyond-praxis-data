@@ -22,7 +22,8 @@ def extract(source):
         tmp.flush()
         ds = gdal.OpenEx(source, gdal.OF_VECTOR, open_options=['CONFIG_FILE='+tmp.name])
         for layer in ds:
-            layer.SetAttributeFilter("amenity = 'doctors' OR healthcare = 'doctor'")
+            for i in range(ds.GetLayerCount()):
+            layer = ds.GetLayerByIndex(i)
         while True:
             feature, layer = ds.GetNextFeature()
             if feature is None:
